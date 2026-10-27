@@ -8,6 +8,7 @@
     "CLAUDE_CODE_NEW_INIT": "1",
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1",
     "CLAUDE_CODE_DISABLE_ARTIFACT": "1",
+    "CLAUDE_CODE_DISABLE_WEB_FETCH": "1",
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "CLAUDE_CODE_SEND_FEEDBACK": "0",
     "CLAUDE_AUTO_BACKGROUND_TASKS": "1",
@@ -15,6 +16,7 @@
     "DISABLE_FEEDBACK_COMMAND": "1",
     "DISABLE_AUTOUPDATER": "1",
     "CLAUDE_CODE_USE_POWERSHELL_TOOL": "1",
+    "ENABLE_TOOL_SEARCH": "false",
     "IS_DEMO": "1",
     "USER_HOOKS_HINT_GIT_COMMIT_RULES": "1",
     "USER_HOOKS_HINT_GIT_TAG_CHANGELOG": "1",
@@ -30,8 +32,6 @@
     "allow": [
       "Edit(*)",
       "Write(*)",
-      "WebFetch(domain:*)",
-      "WebSearch",
       "Bash(*)",
       "Bash(make:*)",
       "Bash(sed:*)",
@@ -55,13 +55,16 @@
     ],
     "deny": [
       "Bash(git stash:*)",
-      "Bash(git stash pop:*)"
+      "Bash(git stash pop:*)",
+      "WebFetch(domain:*)",
+      "WebSearch",
+      "mcp__web_reader"
     ],
     "ask": [
       "Bash(git commit:*)",
       "PowerShell(git commit:*)"
     ],
-    "defaultMode": "plan",
+    "defaultMode": "auto",
     "additionalDirectories": [
       "~/tmp",
       "~/test"
