@@ -10,7 +10,7 @@ Modern CLI tools available:
 
 Python: `uv`, `ruff`, `basedpyright`. Run one-off scripts with `uv run --with [deps]`. Run tools with `uvx`. Avoid polluting system python with raw `pip`.
 
-Node.js: `npx -y` instead of `npm i -g`.
+Node.js: `pnpm` not `npm` · `npx -y` instead of `npm i -g` · `pnpm dlx` for one-off tools.
 
 ---
 
