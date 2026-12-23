@@ -161,6 +161,12 @@ def emit_user_prompt_context(ctx: str) -> None:
     }, separators=(",", ":")))
 
 
+def emit_session_start_context(ctx: str) -> None:
+    print(json.dumps({
+        "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}
+    }, separators=(",", ":")))
+
+
 def emit_block(reason: str) -> None:
     # block-note style: block the prompt/response with a reason message.
     print(json.dumps({"decision": "block", "reason": reason}, separators=(",", ":")))
