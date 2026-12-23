@@ -1,5 +1,4 @@
 #Requires -Version 7
-# Shared helpers for PowerShell PreToolUse / PostToolUse hooks.
 # PowerShell equivalent of lib/{read_input,emit,bypass,session_lock,anchors}.sh —
 # keeps the .sh originals serving the Bash tool while these serve the PowerShell
 # tool (see settings.json matcher split).
@@ -12,10 +11,6 @@
 #   (?i)+ANCHOR+TRAIL inherit multi-line semantics automatically.
 # - line-local whitespace is [ \t], never \s: in .NET \s matches \n and would
 #   let a pattern straddle lines where bash's line-wise grep cannot.
-# - bypass markers live in the PowerShell tool's command string, so the
-#   bypass footer says "PowerShell command" (parameterized, not hardcoded).
-
-# ---------- stdin ----------
 
 # Read-StdinUtf8 — read all of stdin as UTF-8. Do not use
 # [Console]::In: its input encoding follows the console code page, which on
@@ -60,8 +55,6 @@ function Read-HookCommand {
     if ([string]::IsNullOrEmpty($global:HookCommand)) { exit 0 }
 }
 
-# ---------- bypass ----------
-
 # Test-BypassMarker <marker> — non-exiting variant (mirror of has_bypass_marker).
 function Test-BypassMarker {
     param([Parameter(Mandatory)][string]$Marker)
@@ -73,8 +66,6 @@ function Exit-IfBypass {
     param([Parameter(Mandatory)][string]$Marker)
     if (Test-BypassMarker $Marker) { exit 0 }
 }
-
-# ---------- emit ----------
 
 # Emit-PreToolDeny <reason> — denies the tool call on PreToolUse.
 function Emit-PreToolDeny {
@@ -115,8 +106,6 @@ function Emit-PostToolContext {
             additionalContext = $Message
         } } | ConvertTo-Json -Depth 5 -Compress
 }
-
-# ---------- session state ----------
 
 # Get-HookStateRoot — the single root for all PowerShell-side hook state
 # (one-shot locks, counters, compact gen mirror). Always resolve state paths
@@ -173,24 +162,18 @@ function Test-SessionOneShotLock {
     return $true
 }
 
-# ---------- shared detection ----------
-
 # Test-PythonUnbuffered <command> <cwd> — mirror of lib/check-python-unbuffered.sh.
 # Returns $true when python is invoked (directly or via a just recipe) without
 # PYTHONUNBUFFERED / -u — i.e. the background task needs the unbuffered fix.
 function Test-PythonUnbuffered {
     param([Parameter(Mandatory)][string]$Command, [string]$Cwd = '.')
 
-    # Already unbuffered via inherited environment (any non-empty value is truthy)
     if ($env:PYTHONUNBUFFERED) { return $false }
 
     $hasPython = $Command -match '\b(python3?|uv\s+run)\b'
     $recipe = ''
 
-    # Just invocation: resolve recipes to detect indirect python. Skip when
-    # `just` isn't installed — no point spawning per-target lookups.
     if ($Command -match '\bjust\b' -and $null -ne (Get-Command just -ErrorAction SilentlyContinue)) {
-        # Targets: words after 'just' that don't start with '-'
         $rest = [regex]::Replace($Command, '^.*\bjust\b', '')
         $targets = @($rest -split '\s+' | Where-Object { $_ -and -not $_.StartsWith('-') } | Select-Object -First 5)
         if ($targets.Count -eq 0) { $targets = @('_default') }
@@ -221,11 +204,6 @@ function Test-PythonUnbuffered {
     return $true
 }
 
-# ---------- command-position anchors (ports of lib/anchors.sh) ----------
-# (?m) on CMD_ANCHOR_BASIC gives every anchor-based check bash's line-wise
-# `^` semantics on multi-line commands. Inline options scope to the whole
-# concatenated pattern, so (?i) from the caller and (?m) from here compose.
-# Line-local gaps are [ \t], never \s (which matches \n in .NET).
 $CMD_ANCHOR_BASIC = '(?m)(^|&&|;|\||\(|\{)[ \t]*((do|then|else)[ \t]+)?'
 $CMD_ANCHOR_SUDO  = "${CMD_ANCHOR_BASIC}(sudo[ \t]+((-[CDghprtTuU][ \t]+\S+|-\S+)[ \t]+)*)?"
 # CMD_WRAPPER adds pwsh/powershell -Command alongside bash/sh -c — the
