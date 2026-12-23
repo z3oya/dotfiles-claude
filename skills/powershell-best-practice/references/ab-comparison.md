@@ -846,3 +846,232 @@ Stop-Process -Name chrome -WhatIf
 ```
 
 说明：先看 `-WhatIf` 输出的目标清单，确认作用域再实跑。
+
+### 47. 分发的中文脚本用 UTF-8 带 BOM
+
+反例：
+
+```powershell
+# '你好世界' 存为无 BOM UTF-8，在 ACP 936 的机器上被 5.1 按 GBK 解读成乱码
+```
+
+正例：
+
+```powershell
+$c = [IO.File]::ReadAllText($p, [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText($p, $c, [Text.UTF8Encoding]::new($true))
+```
+
+说明：5.1 对无 BOM 文件按系统 ACP 解读，936 必乱码、65001 碰巧正确。BOM 是唯一全环境正确编码，对 7.x 无害。
+
+## L. GUI（WinForms）与 ps2exe
+
+### 48. 驻留窗口用 Application.Run 而非 ShowDialog
+
+反例：
+
+```powershell
+$form.Add_FormClosing({
+    param($sender, $e)
+    $e.Cancel = $true
+    $form.Hide()
+})
+[void]$form.ShowDialog()   # Hide 后模态循环立即结束，进程退出
+```
+
+正例：
+
+```powershell
+$form.Add_FormClosing({
+    param($sender, $e)
+    $e.Cancel = $true
+    $form.Hide()
+})
+[void][System.Windows.Forms.Application]::Run($form)   # Hide 后消息循环继续
+```
+
+说明：ShowDialog 的模态循环在窗体 Hide 时终止。"关闭到托盘"必须用 Application.Run。
+
+### 49. Win11 托盘菜单用原生 Win32 菜单
+
+反例：
+
+```powershell
+$menu = New-Object System.Windows.Forms.ContextMenuStrip
+[void]$menu.Items.Add('Exit')
+$notifyIcon.ContextMenuStrip = $menu
+# 即使再用 DWMWA_WINDOW_CORNER_PREFERENCE 补圆角，内部仍是 Vista 风格自绘
+```
+
+正例：
+
+```powershell
+$hMenu = [Win32.NativeMethods]::CreatePopupMenu()
+[void][Win32.NativeMethods]::AppendMenu($hMenu, 0, [UIntPtr]::new(2), 'Exit')
+$pos = [System.Windows.Forms.Cursor]::Position
+[void][Win32.NativeMethods]::SetForegroundWindow($form.Handle)
+$cmd = [Win32.NativeMethods]::TrackPopupMenuEx($hMenu, 0x100, $pos.X, $pos.Y, $form.Handle, [IntPtr]::Zero)
+[void][Win32.NativeMethods]::PostMessage($form.Handle, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+```
+
+说明：Win32 菜单由系统渲染，Win11 自动圆角、材质、hover，与托盘系统菜单同源。ContextMenuStrip 无法达到一致。
+
+### 50. 事件 handler 包 try/catch 落日志
+
+反例：
+
+```powershell
+$button.Add_Click({ Invoke-RiskyStep })   # 异常被吞，无迹可查
+```
+
+正例：
+
+```powershell
+$button.Add_Click({
+    try { Invoke-RiskyStep }
+    catch { $err = $_; [IO.File]::AppendAllText($logPath, $err.ToString()) }
+})
+```
+
+说明：WinForms 事件 handler 内的异常默认静默，现象只剩"行为不对"，调试无从下手。
+
+### 51. 重编译驻留类 exe 前先退出旧实例
+
+反例：
+
+```powershell
+Invoke-ps2exe -inputFile TrayApp.ps1 -outputFile TrayApp.exe ...   # compilation errors
+```
+
+正例：
+
+```powershell
+Get-Process TrayApp -ErrorAction SilentlyContinue | Stop-Process
+Invoke-ps2exe -inputFile TrayApp.ps1 -outputFile TrayApp.exe ...
+```
+
+说明：托盘 Hide 后进程存活并锁定 exe 文件，ps2exe 无法覆盖，报出误导性的 "compilation errors"。
+
+### 52. P/Invoke 的 UIntPtr 用显式构造
+
+反例：
+
+```powershell
+[void][Win32.NativeMethods]::AppendMenu($hMenu, 0, [UIntPtr]1, 'text')
+```
+
+正例：
+
+```powershell
+[void][Win32.NativeMethods]::AppendMenu($hMenu, 0, [UIntPtr]::new(1), 'text')
+```
+
+说明：5.1 对 `[UIntPtr]1` 字面量的转换不可靠，异常还会被事件 handler 吞掉。
+
+### 53. 双层 shell 调用外层加单引号
+
+反例：
+
+```powershell
+powershell.exe -NoProfile -Command "$bytes = Get-Data; Use-$bytes"
+```
+
+正例：
+
+```powershell
+powershell.exe -NoProfile -Command '$bytes = Get-Data; Use-$bytes'
+```
+
+说明：双引号里的 `$` 先被外层会话展开成空值，内层收到残缺命令。单引号原样传递，内层单引号双写。
+
+### 54. GUI 验证用 PrintWindow 而非 CopyFromScreen
+
+反例：
+
+```powershell
+$g.CopyFromScreen($x, $y, 0, 0, $size)   # RDP 断开时稳定失败：handle is invalid
+```
+
+正例：
+
+```powershell
+$hdc = $g.GetHdc()
+[void][Win32.NativeMethods]::PrintWindow($hwnd, $hdc, 2)   # PW_RENDERFULLCONTENT
+$g.ReleaseHdc($hdc)
+```
+
+说明：CopyFromScreen 走屏幕合成，RDP 断开会话的屏幕 DC 失效。PrintWindow 取窗口自渲染，不受会话状态与遮挡影响；分层窗口透明区渲染为黑是正常现象。
+
+### 55. 图表用 GDI+ 自绘，不用 MSChart
+
+反例：
+
+```powershell
+Add-Type -AssemblyName System.Windows.Forms.DataVisualization
+$chart = New-Object System.Windows.Forms.DataVisualization.Charting.Chart
+```
+
+正例：
+
+```powershell
+$panel.Add_Paint({
+    param($sender, $e)
+    $g = $e.Graphics
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.DrawCurve($pen, $points)   # PointF[] 采样数组
+})
+```
+
+说明：MSChart 只存在于 .NET Framework（5.1），7.x/ps2exe 场景不可靠，外观停在 2008；GDI+ 自绘零依赖、样式完全可控。
+
+### 56. 保留 EnableVisualStyles
+
+反例：
+
+```powershell
+Add-Type -AssemblyName System.Windows.Forms
+$form = New-Object System.Windows.Forms.Form
+```
+
+正例：
+
+```powershell
+Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Application]::EnableVisualStyles()
+$form = New-Object System.Windows.Forms.Form
+```
+
+说明：缺失时按钮、复选框等 ComCtl 控件退回 Win95 灰外观，与系统风格割裂。
+
+### 57. 颜色用 SystemColors 或中性色
+
+反例：
+
+```powershell
+$form.BackColor = [System.Drawing.Color]::FromArgb(240, 240, 240)   # 模拟系统色
+```
+
+正例：
+
+```powershell
+$form.BackColor = [System.Drawing.SystemColors]::Window
+```
+
+说明：硬编码色是在猜系统主题值。WinForms 不感知深色模式，用 SystemColors 保证与系统浅色一致，深浅切换交给系统渲染件兜底。
+
+### 58. 字体用 Segoe UI
+
+反例：
+
+```powershell
+$font = New-Object System.Drawing.Font('Tahoma', 8)
+```
+
+正例：
+
+```powershell
+$font = New-Object System.Drawing.Font('Segoe UI', 9)
+$mono = New-Object System.Drawing.Font('Consolas', 10)
+```
+
+说明：Tahoma、MS Shell Dlg 是 XP 时代遗留字体。Segoe UI 9pt 是 Win11 应用标准，代码/数据区用 Consolas。

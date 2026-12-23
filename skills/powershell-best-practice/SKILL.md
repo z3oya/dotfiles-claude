@@ -1,6 +1,6 @@
 ---
 name: powershell-best-practice
-description: PowerShell .ps1/.psm1/.psd1 脚本编写最佳实践与避坑规范。覆盖命名、文件头、参数验证、错误处理、输出管道、安全规则、路径与编码陷阱，以及 AI 生成特有失败模式（bash-isms、跨解释器混淆、GBK 乱码、破坏性放大）。在 Windows 上编写、审查、修复或执行 PowerShell 脚本时使用。
+description: PowerShell .ps1/.psm1/.psd1 脚本编写最佳实践与避坑规范。覆盖命名、文件头、参数验证、错误处理、输出管道、安全规则、路径与编码陷阱、GUI（WinForms）与 ps2exe 打包，以及 AI 生成特有失败模式（bash-isms、跨解释器混淆、GBK 乱码、破坏性放大）。在 Windows 上编写、审查、修复或执行 PowerShell 脚本时使用。
 ---
 
 # PowerShell 脚本最佳实践
@@ -22,7 +22,7 @@ Get-Module -ListAvailable -Name ActiveDirectory, Az.Accounts, PSScriptAnalyzer
 
 操作分五级，按涉及的最高级执行：
 
-| 级 | 含义 | 默认姿态 |
+| 级 | 含义 | 默认动作 |
 |---|---|---|
 | R | 只读（`Get-*`、`Test-Path`） | 放行 |
 | W | 写入（`Set-*`、`New-*`、`Copy-Item`） | 先 `-WhatIf` |
@@ -95,6 +95,34 @@ Get-Module -ListAvailable -Name ActiveDirectory, Az.Accounts, PSScriptAnalyzer
 - 中文路径经执行外壳会被 GBK 错编码，磁盘上出现乱码文件名。中文路径用 `[char]` 码点构造、或通配命中对象后操作 `$_.FullName`、或隔离在 ASCII 路径下。
 - 无 BOM 写文件用 `[IO.File]::WriteAllText($p, $s, (New-Object System.Text.UTF8Encoding $false))`。`-Encoding UTF8` 在 5.1 仍写 BOM。
 - 判断成败看 `$?`、`$LASTEXITCODE`、客观返回值（`Test-Path`、`Length`）。乱码回显不代表失败。
+- 分发含中文的脚本用 UTF-8 带 BOM。5.1 对无 BOM 文件按系统 ANSI 代码页（ACP）解读：中文 Windows（ACP 936）必乱码，开启 UTF-8 beta（ACP 65001）的机器碰巧正确。BOM 是唯一在全部环境（5.1 任意 ACP、7.x）都正确的编码，pwsh 7 对 BOM 无害。本机无 BOM 可跑不代表目标机可跑。
+
+### GUI（WinForms）与 ps2exe
+
+技术选型：
+
+- 常规工具窗口与托盘应用用 WinForms（`Add-Type System.Windows.Forms`），5.1/7.x 双栈可用，是 ps2exe 产物唯一稳妥路径。
+- 图表与曲线用 GDI+ 自绘（`Paint` 事件 + `Graphics.DrawCurve`/`DrawLines`）。MSChart（`System.Windows.Forms.DataVisualization`）仅 .NET Framework 存在、外观停在 2008，不要用于新代码。
+- 菜单、上下文菜单等跟随系统外观的关键件用原生 Win32（系统渲染自动适配 Win11 风格与后续系统版本），窗口布局与业务控件用 WinForms。
+- 需要复杂布局、数据绑定或网页级界面的现代 UI 超出 PowerShell 的合理范围：迁 C#/.NET 或用 WebView2 承载 HTML，不在脚本里堆 WPF 自定义模板。
+
+现代适配：
+
+- 保留 `[System.Windows.Forms.Application]::EnableVisualStyles()`（Add-Type 后、建窗前调用），缺失时按钮/复选框退回 Win95 灰。
+- 高 DPI：ps2exe 编译加 `-winFormsDPIAware`（自动生成 config 声明 PerMonitorV2），config 必须与 exe 同目录分发。
+- 字体统一 `Segoe UI` 9pt（代码、数据等等宽文本区 `Consolas`）；不用 Tahoma、MS Shell Dlg 等遗留字体。
+- 颜色背景用 `SystemColors` 或中性色（White/Gainsboro），视觉强调交给系统渲染件；WinForms 不感知深色模式，浅色基调即可，不做不完整的深色自适配。
+- 布局用 `Anchor`/`Dock` 随窗口缩放，不用固定像素坐标硬排。
+
+陷阱：
+
+- 托盘驻留窗口的消息循环必须用 `[System.Windows.Forms.Application]::Run($form)`，不用 `ShowDialog()`。`ShowDialog` 下对窗体 `Hide()` 会终止模态循环、进程直接退出，"关闭到托盘"无法成立。
+- Win11 下托盘右键菜单要与系统风格一致，用原生 Win32 菜单：`CreatePopupMenu` + `AppendMenu` + `TrackPopupMenuEx(TPM_RETURNCMD)`，前后配 `SetForegroundWindow` 与 `WM_NULL`（KB135788）。`ContextMenuStrip` 是 Vista 风格自绘，DWM 圆角属性只补外形，内部渲染无法统一。
+- WinForms 事件 handler 内的异常默认被吞，现象只剩"行为不对"。调试期给可疑 handler 包 `try/catch` 并把异常落日志文件。
+- ps2exe（1.0.x）无论从哪个 shell 调用，内部都 nested 到 Windows PowerShell 5.1 编译，产物面向 .NET Framework 4.x：源码必须 5.1 兼容，产物目标机零依赖。含中文的输入脚本用 UTF-8 带 BOM（ps2exe 要求输入为 UTF-8/UTF-16）。
+- ps2exe 报 "compilation errors" 先查产物 exe 是否被驻留进程锁定（托盘 Hide 后进程存活、不会自己退出），杀进程再编译。重编译驻留类程序前先退出旧实例。
+- P/Invoke 的 `[UIntPtr]` 参数用显式构造 `[UIntPtr]::new(1)`，5.1 对 `[UIntPtr]1` 字面量的转换不可靠，失败还会被事件 handler 吞掉。
+- 文件图标与窗口/任务栏图标是两处资源：前者在编译参数 `-iconFile`，后者脚本里 `$form.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exePath)`（exe 路径取 `[Diagnostics.Process]::GetCurrentProcess().MainModule.FileName`）。
 
 ## 3. 硬规则：违反即重写
 
@@ -115,12 +143,18 @@ Get-Module -ListAvailable -Name ActiveDirectory, Az.Accounts, PSScriptAnalyzer
 | `"$var: text"` ParserError | `"${var}: text"` |
 | `'don't'` | `'don''t'` |
 | `if (Test-Path a -or Test-Path b)` | `if ((Test-Path a) -or (Test-Path b))` |
-| 缩进的 `'@` | here-string 结束符顶格列一 |
+| 缩进的 `'@` | here-string 结束符顶格 |
 | `}; elseif` 拼接 | 块各占独立行 |
 | 续行用 `\` | 行尾反引号 |
 | bash heredoc `<<EOF` | PowerShell 解析为文件重定向，重写为原生语法 |
 
 bash-isms 一律禁：`rm -rf`、`ls -la`、`grep pat *.log`、`export`、`sed`、`curl --version`（PS 里 `curl` 是 `Invoke-WebRequest` 别名）、`sudo`。
+
+跨进程与远程会话：
+
+- 双层 shell 调用（pwsh 内调 `powershell.exe -Command`）外层用单引号包命令，防止 `$` 变量被外层会话先展开；内层单引号双写。
+- GUI 截图验证用 `PrintWindow`（flag `PW_RENDERFULLCONTENT`）：`CopyFromScreen` 走屏幕合成路径，RDP 会话断开时稳定失败（handle invalid）；分层窗口的透明区域（圆角裁切处）在 PrintWindow 下渲染为黑是正常现象。
+- 交互式 shell（工具/agent 多次调用）之间进程状态不持久：变量、函数、Add-Type 定义的类型每个调用重新创建。
 
 执行策略问题按序处理：`powershell -ExecutionPolicy Bypass -File .\script.ps1`，然后 `Set-ExecutionPolicy -Scope Process Bypass`，然后 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`。禁 `Unrestricted`。
 
