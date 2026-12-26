@@ -1,6 +1,6 @@
 # PowerShell 好/坏写法对照
 
-每条只讲一个具体事项：反例代码、正例代码、一句理由。按主题分组。全部示例以 Windows PowerShell 5.1 与 PowerShell 7.x 为准。
+一条一事：反例、正例、一句理由，按主题分组。示例以 Windows PowerShell 5.1 与 PowerShell 7.x 为准。
 
 ## A. 结构与文件头
 
@@ -20,7 +20,7 @@ Set-StrictMode -Version Latest
 Set-StrictMode -Version Latest
 ```
 
-说明：`#Requires` 是加载门禁，放最前才能在执行任何语句之前拦住不满足的环境。
+说明：加载门禁，放最前才能在执行任何语句前拦住不满足的环境。
 
 ### 2. `#Requires -Modules` 不指向脚本自装的模块
 
@@ -38,7 +38,7 @@ if (-not (Get-Module -ListAvailable powershell-yaml)) { Install-Module powershel
 Import-Module powershell-yaml
 ```
 
-说明：`#Requires -Modules` 在第一行代码之前失败。脚本自己安装模块的逻辑永远执行不到。
+说明：首行代码之前即失败，自装逻辑永远执行不到。
 
 ### 3. 函数带注释帮助块
 
@@ -66,7 +66,7 @@ function Remove-OldLog {
 }
 ```
 
-说明：`Get-Help` 与参数 Tab 补全都依赖注释帮助。`.SYNOPSIS` 与 `.EXAMPLE` 是最低配置。
+说明：`Get-Help` 与参数 Tab 补全依赖注释帮助；`.SYNOPSIS` + `.EXAMPLE` 是最低配置。
 
 ### 4. 高级函数声明 `[CmdletBinding()]`
 
@@ -88,7 +88,7 @@ function Get-ServerInfo {
 }
 ```
 
-说明：`CmdletBinding` 让函数自动获得 `-Verbose`、`-WhatIf` 等公共参数。行为与编译 cmdlet 一致。
+说明：自动获得 `-Verbose`、`-WhatIf` 等公共参数，行为同编译 cmdlet。
 
 ### 5. `param` 在 `begin/process/end` 之前
 
@@ -114,7 +114,7 @@ function Read-Config {
 }
 ```
 
-说明：`param` 必须在块之前。块顺序按执行流排：`param` → `begin` → `process` → `end`。
+说明：`param` 必须在块之前；块顺序 `param` → `begin` → `process` → `end`。
 
 ## B. 命名
 
@@ -132,7 +132,7 @@ function Backup-Database { ... }
 function Save-DatabaseBackup { ... }
 ```
 
-说明：`Backup` 不在批准清单里。未批准动词在模块导入时告警并损害可发现性。
+说明：`Backup` 不在批准清单，导入时告警并损害可发现性。
 
 ### 7. 名词用单数
 
@@ -148,7 +148,7 @@ function Get-DiskInfos { ... }
 function Get-DiskInfo { ... }
 ```
 
-说明：PSScriptAnalyzer 的 `UseSingularNouns` 规则要求单数名词。`Get-DiskInfo` 返回集合是 PowerShell 惯例。
+说明：PSScriptAnalyzer `UseSingularNouns` 要求单数；返回集合用单数名词是惯例。
 
 ### 8. 全名调用，不用别名
 
@@ -164,7 +164,7 @@ gci -Recurse -Filter *.log | gc
 Get-ChildItem -Recurse -Filter *.log | Get-Content
 ```
 
-说明：别名降低可读性，在受限语言模式下可能不可用。
+说明：别名降低可读性，受限语言模式下可能不可用。
 
 ### 9. 参数名对齐内置 cmdlet
 
@@ -180,7 +180,7 @@ function Test-Server { param([string]$HostName) }
 function Test-Server { param([string]$ComputerName) }
 ```
 
-说明：39 个内置命令用 `ComputerName`，没有用 `HostName` 的。一致命名让函数可被预期。
+说明：39 个内置命令用 `ComputerName`、无 `HostName`；一致命名可预期。
 
 ## C. 参数
 
@@ -205,7 +205,7 @@ function Remove-OldLog {
 }
 ```
 
-说明：属性验证在函数体执行之前拦截，杜绝"副作用先于检查"。
+说明：属性验证在函数体执行前拦截，杜绝副作用先行。
 
 ### 11. 属性顺序：验证属性 → 类型 → 变量名
 
@@ -221,7 +221,7 @@ param([string][ValidateNotNullOrEmpty()]$ReportName)
 param([ValidateNotNullOrEmpty()][string]$ReportName)
 ```
 
-说明：验证属性写在类型之后会校验类型转换前的值，导致意外失败。
+说明：验证属性在类型之后会校验转换前的值，意外失败。
 
 ### 12. `[switch]` 不默认 `$true`
 
@@ -237,7 +237,7 @@ param([switch]$Force = $true)
 param([switch]$Force)
 ```
 
-说明：开关省略即为 `$false`。默认 `$true` 让"不指定"失去意义。
+说明：省略即 `$false`；默认 `$true` 使"不指定"失去意义。
 
 ### 13. 破坏性函数声明 `SupportsShouldProcess`
 
@@ -262,7 +262,7 @@ function Remove-TempFolder {
 }
 ```
 
-说明：`ShouldProcess` 让调用方可用 `-WhatIf` 与 `-Confirm`。破坏性操作由此获得统一确认。
+说明：调用方获得 `-WhatIf`/`-Confirm`，破坏性操作统一确认。
 
 ## D. 错误处理
 
@@ -288,7 +288,7 @@ catch {
 }
 ```
 
-说明：默认 `Continue` 让复制失败后继续删除源文件。`Stop` 才能被 `catch` 捕获。
+说明：默认 `Continue` 下复制失败仍删源文件；`Stop` 才可 `catch`。
 
 ### 15. 原生命令检查 `$LASTEXITCODE`
 
@@ -306,7 +306,7 @@ git status
 if ($LASTEXITCODE -ne 0) { Write-Error "git failed with exit code $LASTEXITCODE"; exit $LASTEXITCODE }
 ```
 
-说明：原生命令的成败只在 `$LASTEXITCODE`。cmdlet 错误流对它无效。
+说明：原生命令成败只在 `$LASTEXITCODE`，cmdlet 错误流无效。
 
 ### 16. 禁用 `$?` 判断错误
 
@@ -324,7 +324,7 @@ try { Get-Content missing.json -ErrorAction Stop }
 catch { Write-Error "read failed: $_" }
 ```
 
-说明：`$?` 只反映上一命令是否自认成功。它无细节，且易被中间命令覆盖。
+说明：仅反映上一命令是否自认成功，无细节、易被覆盖。
 
 ### 17. `catch` 内先保存 `$_`
 
@@ -347,7 +347,7 @@ catch {
 }
 ```
 
-说明：`catch` 内的后续命令会覆盖 `$_`。先保存原始错误再做事。
+说明：`catch` 内后续命令覆盖 `$_`，先存原始错误。
 
 ### 18. 禁止空 `catch`
 
@@ -364,7 +364,7 @@ try { Stop-Service Spooler -ErrorAction Stop }
 catch { Write-Error "stop failed: $_"; exit 1 }
 ```
 
-说明：空 `catch` 把失败变成静默继续，问题在下游才暴露。
+说明：失败静默继续，问题下游才暴露。
 
 ### 19. 新建与写入做幂等 guard
 
@@ -380,7 +380,7 @@ New-Item C:\Temp -ItemType Directory
 if (-not (Test-Path -LiteralPath C:\Temp)) { New-Item C:\Temp -ItemType Directory | Out-Null }
 ```
 
-说明：重跑脚本达到同一状态。目录已存在时不再报错。
+说明：重跑达同一状态，目录已存在不再报错。
 
 ## E. 输出
 
@@ -398,7 +398,7 @@ Write-Host "user: $($u.Name), id: $($u.Id)"
 $u | Select-Object Name, Id
 ```
 
-说明：对象输出可继续过滤与格式化。`Write-Host` 只进控制台、不可管道。
+说明：对象可继续过滤与格式化；`Write-Host` 只进控制台、不可管道。
 
 ### 21. 诊断细节用 `Write-Verbose`
 
@@ -420,7 +420,7 @@ foreach ($f in $files) {
 }
 ```
 
-说明：`-Verbose` 开关控制输出。行内注释到不了调用方手里。
+说明：`-Verbose` 开关受控输出；行内注释到不了调用方。
 
 ### 22. 输出类型保持一致
 
@@ -436,7 +436,7 @@ if ($found) { $found } else { 'not found' }
 if ($found) { $found }
 ```
 
-说明：混入字符串破坏表格视图，使下游类型判断失效。找不到时无输出即可。
+说明：混入字符串破坏表格视图与下游类型判断；无结果即无输出。
 
 ## F. 安全
 
@@ -454,7 +454,7 @@ iex (Get-Content .\deploy.ps1 -Raw)
 & .\deploy.ps1
 ```
 
-说明：`Invoke-Expression` 绕过解析器安全边界。字符串拼接即注入。
+说明：`Invoke-Expression` 绕过解析器安全边界，字符串拼接即注入。
 
 ### 24. 凭据用 `[PSCredential]`
 
@@ -470,7 +470,7 @@ function Connect-Server { param([string]$User, [string]$Password) }
 function Connect-Server { param([PSCredential]$Credential) }
 ```
 
-说明：`PSCredential` 在内存中保护密码。命令行历史与日志里不留明文。
+说明：内存中保护密码，命令行历史与日志无明文。
 
 ### 25. 下载不等于执行
 
@@ -488,7 +488,7 @@ Get-FileHash setup.ps1 -Algorithm SHA256
 & .\setup.ps1
 ```
 
-说明：先落盘并校验哈希，再执行本地文件。管道直连执行无法审计内容。
+说明：先落盘校验哈希再执行本地文件；管道直连无法审计。
 
 ## G. 语法陷阱
 
@@ -506,7 +506,7 @@ Write-Output "count: $n items"
 Write-Output "count: ${n} items"
 ```
 
-说明：解析器把 `$n:` 当作作用域限定符，报 ParserError。
+说明：解析器把 `$n:` 当作用域限定符，报 ParserError。
 
 ### 27. 逻辑运算符中的 cmdlet 调用各自加括号
 
@@ -522,7 +522,7 @@ if (Test-Path a.txt -or Test-Path b.txt) { }
 if ((Test-Path a.txt) -or (Test-Path b.txt)) { }
 ```
 
-说明：不加括号时 `b.txt` 被当作第一个 `Test-Path` 的额外参数，报"找不到参数 or"。
+说明：不加括号时 `b.txt` 成为首个 `Test-Path` 的额外参数，报"找不到参数 or"。
 
 ### 28. here-string 结束符顶格
 
@@ -542,7 +542,7 @@ SELECT * FROM users
 '@
 ```
 
-说明：`'@` 必须在行首。缩进是解析错误。
+说明：`'@` 必须行首，缩进即解析错误。
 
 ### 29. 单引号内的单引号双写
 
@@ -558,7 +558,7 @@ $s = 'don't stop'
 $s = 'don''t stop'
 ```
 
-说明：单引号字符串内的单引号用两个连续单引号转义。
+说明：单引号字符串无转义符，双写即转义。
 
 ### 30. `ConvertTo-Json` 显式 `-Depth`
 
@@ -574,7 +574,7 @@ $cfg | ConvertTo-Json | Set-Content config.json
 $cfg | ConvertTo-Json -Depth 10 | Set-Content config.json
 ```
 
-说明：默认深度 2，更深的嵌套被替换为类型名字符串且无告警。
+说明：默认深度 2，更深层嵌套被替换为类型名字符串且无告警。
 
 ### 31. 空键 JSON 加 `-AsHashtable`
 
@@ -590,7 +590,7 @@ Get-Content package-lock.json -Raw | ConvertFrom-Json
 Get-Content package-lock.json -Raw | ConvertFrom-Json -AsHashtable
 ```
 
-说明：JSON 空键 `""` 转 PSCustomObject 会失败。`-AsHashtable` 支持。
+说明：空键 `""` 转 PSCustomObject 失败，`-AsHashtable` 支持。
 
 ### 32. `IndexOf` 结果先判边界
 
@@ -607,7 +607,7 @@ $i = $s.IndexOf(':')
 if ($i -ge 0) { $s.Substring(0, $i) }
 ```
 
-说明：`IndexOf` 找不到时返回 -1，直接传给 `Substring` 抛异常。
+说明：找不到返回 -1，直传 `Substring` 抛异常。
 
 ### 33. `$null` 检查先于 `.Count`
 
@@ -623,7 +623,7 @@ if ($results.Count -gt 0) { ... }
 if ($results -and $results.Count -gt 0) { ... }
 ```
 
-说明：`$results` 为 `$null` 时 `.Count` 直接报错。
+说明：`$null` 上取 `.Count` 直接报错。
 
 ### 34. `if/elseif` 块各占独立行
 
@@ -640,7 +640,7 @@ if ($a) { 1 }
 elseif ($b) { 2 }
 ```
 
-说明：分号连接后 `elseif` 被当作新语句，报"无法识别 elseif"。
+说明：分号连接后 `elseif` 成新语句，报"无法识别 elseif"。
 
 ### 35. `return` 不放 `try` 块内
 
@@ -659,7 +659,7 @@ catch { Write-Error $_; exit 1 }
 $r
 ```
 
-说明：`try` 内 `return` 会跳过 `catch` 之后的清理逻辑。
+说明：`try` 内 `return` 跳过 `catch` 之后的清理逻辑。
 
 ## H. 路径
 
@@ -677,7 +677,7 @@ Set-Content -Path '.\report[1].txt' -Value $text
 Set-Content -LiteralPath '.\report[1].txt' -Value $text
 ```
 
-说明：`[1]` 被当通配符展开后后续参数解析错位，报"找不到参数"。
+说明：`[1]` 被当通配符展开，参数解析错位，报"找不到参数"。
 
 ### 37. 路径拼接用 `Join-Path`
 
@@ -693,7 +693,7 @@ $target = $PSScriptRoot + '\logs'
 $target = Join-Path -Path $PSScriptRoot -ChildPath 'logs'
 ```
 
-说明：手写拼接漏分隔符或多写反斜杠。`Join-Path` 统一处理。
+说明：手拼易漏/多重分隔符；`Join-Path` 统一处理。
 
 ### 38. 资源定位用 `$PSScriptRoot`
 
@@ -709,7 +709,7 @@ Get-Content .\config.json
 Get-Content (Join-Path $PSScriptRoot 'config.json')
 ```
 
-说明：相对路径依赖调用方当前目录。`$PSScriptRoot` 定位脚本自身位置。
+说明：相对路径依赖调用方当前目录；`$PSScriptRoot` 锚定脚本位置。
 
 ## I. 编码
 
@@ -727,7 +727,7 @@ Write-Output '✓ 处理完成'
 Write-Output '[OK] 处理完成'
 ```
 
-说明：✓ ✗ ⚠️ 在 5.1 下乱码。脚本经执行外壳传输还可能被 GBK 错编码。
+说明：✓ ✗ ⚠️ 在 5.1 下乱码；经执行外壳传输还可能被 GBK 错编码。
 
 ### 40. 无 BOM 写文件用 `WriteAllText`
 
@@ -743,7 +743,7 @@ Set-Content -Path out.json -Value $json -Encoding UTF8
 [IO.File]::WriteAllText($out, $json, (New-Object System.Text.UTF8Encoding $false))
 ```
 
-说明：5.1 的 `-Encoding UTF8` 仍写 BOM，部分 JSON 解析器拒绝 BOM。
+说明：5.1 的 `-Encoding UTF8` 仍写 BOM，部分 JSON 解析器拒绝。
 
 ## J. 跨解释器
 
@@ -761,7 +761,7 @@ cmd /c rmdir "C:\Logs\app" /s /q
 Remove-Item -LiteralPath C:\Logs\app -Recurse -Force
 ```
 
-说明：CMD 与 PowerShell 转义规则不同。跨解释器传参是 2026 年清盘事故的根源。
+说明：CMD 与 PowerShell 转义规则不同，跨解释器传参是 2026 清盘事故根源。
 
 ### 42. 环境变量用 `$env:`
 
@@ -777,7 +777,7 @@ export PATH="$PATH:C:\tools"
 $env:PATH += ';C:\tools'
 ```
 
-说明：PowerShell 没有 `export`。环境变量走 `$env:` 驱动器。
+说明：PowerShell 无 `export`；环境变量走 `$env:` 驱动器。
 
 ### 43. PowerShell 5.1 无 `&&`
 
@@ -794,11 +794,27 @@ npm install
 if ($LASTEXITCODE -eq 0) { npm run build }
 ```
 
-说明：`&&` 是 PowerShell 7+ 特性，5.1 直接报错。
+说明：`&&` 是 7+ 特性，5.1 直接报错。
+
+### 44. 双层 shell 调用外层加单引号
+
+反例：
+
+```powershell
+powershell.exe -NoProfile -Command "$bytes = Get-Data; Use-$bytes"
+```
+
+正例：
+
+```powershell
+powershell.exe -NoProfile -Command '$bytes = Get-Data; Use-$bytes'
+```
+
+说明：双引号内 `$` 被外层会话先展开成空值，内层收到残缺命令；单引号原样传递，内层单引号双写。
 
 ## K. 破坏性操作
 
-### 44. 禁止裸通配删除
+### 45. 禁止裸通配删除
 
 反例：
 
@@ -813,9 +829,9 @@ Get-ChildItem C:\Logs -File | Where-Object LastWriteTime -lt (Get-Date).AddDays(
     Remove-Item -WhatIf
 ```
 
-说明：裸通配删除作用域过大。先按条件过滤、`-WhatIf` 预览、确认后再实跑。
+说明：作用域过大；先按条件过滤、`-WhatIf` 预览、确认再实跑。
 
-### 45. 删目录必带 `-Recurse`
+### 46. 删目录必带 `-Recurse`
 
 反例：
 
@@ -829,9 +845,9 @@ Remove-Item C:\Logs\app -Force
 Remove-Item -LiteralPath C:\Logs\app -Recurse -Force
 ```
 
-说明：非空目录没有 `-Recurse` 时交互挂起或报错。自动化环境直接卡死。
+说明：非空目录无 `-Recurse` 时交互挂起或报错，自动化环境卡死。
 
-### 46. 破坏类命令先 `-WhatIf`
+### 47. 破坏类命令先 `-WhatIf`
 
 反例：
 
@@ -845,9 +861,9 @@ Stop-Process -Name chrome
 Stop-Process -Name chrome -WhatIf
 ```
 
-说明：先看 `-WhatIf` 输出的目标清单，确认作用域再实跑。
+说明：先看 `-WhatIf` 目标清单，确认作用域再实跑。
 
-### 47. 分发的中文脚本用 UTF-8 带 BOM
+### 48. 分发的中文脚本用 UTF-8 带 BOM
 
 反例：
 
@@ -862,11 +878,85 @@ $c = [IO.File]::ReadAllText($p, [Text.UTF8Encoding]::new($false))
 [IO.File]::WriteAllText($p, $c, [Text.UTF8Encoding]::new($true))
 ```
 
-说明：5.1 对无 BOM 文件按系统 ACP 解读，936 必乱码、65001 碰巧正确。BOM 是唯一全环境正确编码，对 7.x 无害。
+说明：5.1 对无 BOM 按系统 ACP 解读：936 必乱码、65001 碰巧正确；BOM 是唯一全环境正确编码，7.x 无害。
 
 ## L. GUI（WinForms）与 ps2exe
 
-### 48. 驻留窗口用 Application.Run 而非 ShowDialog
+### 49. 图表用 GDI+ 自绘，不用 MSChart
+
+反例：
+
+```powershell
+Add-Type -AssemblyName System.Windows.Forms.DataVisualization
+$chart = New-Object System.Windows.Forms.DataVisualization.Charting.Chart
+```
+
+正例：
+
+```powershell
+$panel.Add_Paint({
+    param($sender, $e)
+    $g = $e.Graphics
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.DrawCurve($pen, $points)   # PointF[] 采样数组
+})
+```
+
+说明：MSChart 仅 .NET Framework、7.x 不可靠、外观停在 2008；GDI+ 零依赖、样式可控。
+
+### 50. 保留 EnableVisualStyles
+
+反例：
+
+```powershell
+Add-Type -AssemblyName System.Windows.Forms
+$form = New-Object System.Windows.Forms.Form
+```
+
+正例：
+
+```powershell
+Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Application]::EnableVisualStyles()
+$form = New-Object System.Windows.Forms.Form
+```
+
+说明：缺失时按钮等 ComCtl 控件退回 Win95 灰，与系统风格割裂。
+
+### 51. 颜色用 SystemColors 或中性色
+
+反例：
+
+```powershell
+$form.BackColor = [System.Drawing.Color]::FromArgb(240, 240, 240)   # 模拟系统色
+```
+
+正例：
+
+```powershell
+$form.BackColor = [System.Drawing.SystemColors]::Window
+```
+
+说明：硬编码即猜主题值；`SystemColors` 与系统浅色一致，深浅切换交系统渲染件兜底。
+
+### 52. 字体用 Segoe UI
+
+反例：
+
+```powershell
+$font = New-Object System.Drawing.Font('Tahoma', 8)
+```
+
+正例：
+
+```powershell
+$font = New-Object System.Drawing.Font('Segoe UI', 9)
+$mono = New-Object System.Drawing.Font('Consolas', 10)
+```
+
+说明：Tahoma、MS Shell Dlg 是 XP 遗留；Segoe UI 9pt 为 Win11 标准，代码/数据区用 Consolas。
+
+### 53. 驻留窗口用 Application.Run 而非 ShowDialog
 
 反例：
 
@@ -890,9 +980,9 @@ $form.Add_FormClosing({
 [void][System.Windows.Forms.Application]::Run($form)   # Hide 后消息循环继续
 ```
 
-说明：ShowDialog 的模态循环在窗体 Hide 时终止。"关闭到托盘"必须用 Application.Run。
+说明：`Hide()` 终止 ShowDialog 模态循环；"关闭到托盘"必须 `Application.Run`。
 
-### 49. Win11 托盘菜单用原生 Win32 菜单
+### 54. Win11 托盘菜单用原生 Win32 菜单
 
 反例：
 
@@ -914,9 +1004,9 @@ $cmd = [Win32.NativeMethods]::TrackPopupMenuEx($hMenu, 0x100, $pos.X, $pos.Y, $f
 [void][Win32.NativeMethods]::PostMessage($form.Handle, 0, [IntPtr]::Zero, [IntPtr]::Zero)
 ```
 
-说明：Win32 菜单由系统渲染，Win11 自动圆角、材质、hover，与托盘系统菜单同源。ContextMenuStrip 无法达到一致。
+说明：系统渲染自动获得 Win11 圆角/材质/hover，与托盘系统菜单同源；ContextMenuStrip 无法一致。
 
-### 50. 事件 handler 包 try/catch 落日志
+### 55. 事件 handler 包 try/catch 落日志
 
 反例：
 
@@ -933,9 +1023,9 @@ $button.Add_Click({
 })
 ```
 
-说明：WinForms 事件 handler 内的异常默认静默，现象只剩"行为不对"，调试无从下手。
+说明：handler 异常默认静默，现象只剩"行为不对"，无从调试。
 
-### 51. 重编译驻留类 exe 前先退出旧实例
+### 56. 重编译驻留类 exe 前先退出旧实例
 
 反例：
 
@@ -950,9 +1040,9 @@ Get-Process TrayApp -ErrorAction SilentlyContinue | Stop-Process
 Invoke-ps2exe -inputFile TrayApp.ps1 -outputFile TrayApp.exe ...
 ```
 
-说明：托盘 Hide 后进程存活并锁定 exe 文件，ps2exe 无法覆盖，报出误导性的 "compilation errors"。
+说明：托盘 Hide 后进程存活并锁定 exe，ps2exe 无法覆盖，报误导性 "compilation errors"。
 
-### 52. P/Invoke 的 UIntPtr 用显式构造
+### 57. P/Invoke 的 UIntPtr 用显式构造
 
 反例：
 
@@ -966,25 +1056,9 @@ Invoke-ps2exe -inputFile TrayApp.ps1 -outputFile TrayApp.exe ...
 [void][Win32.NativeMethods]::AppendMenu($hMenu, 0, [UIntPtr]::new(1), 'text')
 ```
 
-说明：5.1 对 `[UIntPtr]1` 字面量的转换不可靠，异常还会被事件 handler 吞掉。
+说明：5.1 对 `[UIntPtr]1` 转换不可靠，异常还被 handler 吞。
 
-### 53. 双层 shell 调用外层加单引号
-
-反例：
-
-```powershell
-powershell.exe -NoProfile -Command "$bytes = Get-Data; Use-$bytes"
-```
-
-正例：
-
-```powershell
-powershell.exe -NoProfile -Command '$bytes = Get-Data; Use-$bytes'
-```
-
-说明：双引号里的 `$` 先被外层会话展开成空值，内层收到残缺命令。单引号原样传递，内层单引号双写。
-
-### 54. GUI 验证用 PrintWindow 而非 CopyFromScreen
+### 58. GUI 验证用 PrintWindow 而非 CopyFromScreen
 
 反例：
 
@@ -1000,78 +1074,4 @@ $hdc = $g.GetHdc()
 $g.ReleaseHdc($hdc)
 ```
 
-说明：CopyFromScreen 走屏幕合成，RDP 断开会话的屏幕 DC 失效。PrintWindow 取窗口自渲染，不受会话状态与遮挡影响；分层窗口透明区渲染为黑是正常现象。
-
-### 55. 图表用 GDI+ 自绘，不用 MSChart
-
-反例：
-
-```powershell
-Add-Type -AssemblyName System.Windows.Forms.DataVisualization
-$chart = New-Object System.Windows.Forms.DataVisualization.Charting.Chart
-```
-
-正例：
-
-```powershell
-$panel.Add_Paint({
-    param($sender, $e)
-    $g = $e.Graphics
-    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $g.DrawCurve($pen, $points)   # PointF[] 采样数组
-})
-```
-
-说明：MSChart 只存在于 .NET Framework（5.1），7.x/ps2exe 场景不可靠，外观停在 2008；GDI+ 自绘零依赖、样式完全可控。
-
-### 56. 保留 EnableVisualStyles
-
-反例：
-
-```powershell
-Add-Type -AssemblyName System.Windows.Forms
-$form = New-Object System.Windows.Forms.Form
-```
-
-正例：
-
-```powershell
-Add-Type -AssemblyName System.Windows.Forms
-[System.Windows.Forms.Application]::EnableVisualStyles()
-$form = New-Object System.Windows.Forms.Form
-```
-
-说明：缺失时按钮、复选框等 ComCtl 控件退回 Win95 灰外观，与系统风格割裂。
-
-### 57. 颜色用 SystemColors 或中性色
-
-反例：
-
-```powershell
-$form.BackColor = [System.Drawing.Color]::FromArgb(240, 240, 240)   # 模拟系统色
-```
-
-正例：
-
-```powershell
-$form.BackColor = [System.Drawing.SystemColors]::Window
-```
-
-说明：硬编码色是在猜系统主题值。WinForms 不感知深色模式，用 SystemColors 保证与系统浅色一致，深浅切换交给系统渲染件兜底。
-
-### 58. 字体用 Segoe UI
-
-反例：
-
-```powershell
-$font = New-Object System.Drawing.Font('Tahoma', 8)
-```
-
-正例：
-
-```powershell
-$font = New-Object System.Drawing.Font('Segoe UI', 9)
-$mono = New-Object System.Drawing.Font('Consolas', 10)
-```
-
-说明：Tahoma、MS Shell Dlg 是 XP 时代遗留字体。Segoe UI 9pt 是 Win11 应用标准，代码/数据区用 Consolas。
+说明：`CopyFromScreen` 走屏幕合成，RDP 断开时 DC 失效；`PrintWindow` 窗口自渲染，不受会话与遮挡影响；分层窗口透明区渲染为黑属正常。
