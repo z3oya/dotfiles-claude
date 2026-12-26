@@ -18,7 +18,8 @@ Get-ExecutionPolicy -List
 Get-Module -ListAvailable -Name ActiveDirectory, Az.Accounts, PSScriptAnalyzer
 ```
 
-- 探测不到所需模块：停下并说明；禁写"假设它在"的脚本。
+- 探测不到所需模块：停下并说明。
+- 禁写"假设它在"的脚本。
 
 操作分五级，按涉及的最高级执行：
 
@@ -51,7 +52,8 @@ Get-Module -ListAvailable -Name ActiveDirectory, Az.Accounts, PSScriptAnalyzer
 
 - `#Requires` 放文件最前：版本地板、模块依赖。
 - 注释帮助块紧随：`.SYNOPSIS` 必需；交付件加 `.DESCRIPTION`、`.EXAMPLE`、`.PARAMETER`。
-- 高级函数标配 `[CmdletBinding()]` + `param()`；块顺序 `param` → `begin` → `process` → `end`。
+- 高级函数标配 `[CmdletBinding()]` + `param()`。
+- 块顺序 `param` → `begin` → `process` → `end`。
 - 脚本自装的模块不声明 `#Requires -Modules`：该语句在首行代码前中断加载，自愈逻辑不可达。
 
 ### 参数
@@ -60,19 +62,27 @@ Get-Module -ListAvailable -Name ActiveDirectory, Az.Accounts, PSScriptAnalyzer
 - 属性顺序：验证属性 → 类型 → 变量名；颠倒则校验类型转换前的值。
 - 字符串参数标配 `[ValidateNotNullOrEmpty()]`；固定选项 `[ValidateSet]`，数值范围 `[ValidateRange]`。
 - `[switch]` 不默认 `$true`。
-- 状态变更函数声明 `SupportsShouldProcess` 并调 `$PSCmdlet.ShouldProcess()`；`ConfirmImpact`：High=删除/不可逆，Medium=重启/重配置，Low=创建/设置。
+- 状态变更函数声明 `SupportsShouldProcess` 并调 `$PSCmdlet.ShouldProcess()`。
+- `ConfirmImpact`：High=删除/不可逆，Medium=重启/重配置，Low=创建/设置。
 
 ### 错误处理
 
 - 状态变更 cmdlet 带 `-ErrorAction Stop` 进 `try/catch`；原生命令查 `$LASTEXITCODE`。
 - 禁 `$?` 判错：仅反映上一命令是否自认成功，无细节。
-- `catch` 内先存 `$_` 到自有变量；禁空 `catch`；清理放 `finally`。
-- 高级函数终止错误用 `$PSCmdlet.ThrowTerminatingError()`；`throw` 仅限脚本顶层、类方法、普通 scriptblock。
+- `catch` 内先存 `$_` 到自有变量。
+- 禁空 `catch`。
+- 清理放 `finally`。
+- 高级函数终止错误用 `$PSCmdlet.ThrowTerminatingError()`。
+- `throw` 仅限脚本顶层、类方法、普通 scriptblock。
 
 ### 输出
 
-- 结果放管道对象；`Write-Host` 仅限纯 UI，`Write-Progress` 仅瞬时状态，诊断细节用 `Write-Verbose`。
-- `[OutputType()]` 声明输出；单命令输出同型。
+- 结果放管道对象。
+- `Write-Host` 仅限纯 UI。
+- `Write-Progress` 仅瞬时状态。
+- 诊断细节用 `Write-Verbose`。
+- `[OutputType()]` 声明输出。
+- 单命令输出同型。
 - 对象独立成行放 `process` 块，不用 `return` 发射。
 
 ### 安全
@@ -95,7 +105,10 @@ Get-Module -ListAvailable -Name ActiveDirectory, Az.Accounts, PSScriptAnalyzer
 - 中文路径经执行外壳 GBK 错编码 → 磁盘乱码文件名。对策：`[char]` 码点构造 / 通配命中后操作 `$_.FullName` / 隔离到 ASCII 路径。
 - 无 BOM 写文件用 `[IO.File]::WriteAllText($p, $s, (New-Object System.Text.UTF8Encoding $false))`；5.1 的 `-Encoding UTF8` 仍写 BOM。
 - 判断成败看 `$LASTEXITCODE` 与客观返回值（`Test-Path`、`Length`）；乱码回显 ≠ 失败。
-- 分发含中文脚本用 UTF-8 + BOM：5.1 对无 BOM 按系统 ACP 解读（936 必乱码，65001 碰巧正确）；BOM 是唯一全环境（5.1 任意 ACP、7.x）正确编码，7.x 对 BOM 无害。本机无 BOM 可跑 ≠ 目标机可跑。
+- 分发含中文脚本用 UTF-8 + BOM。
+- 5.1 对无 BOM 按系统 ACP 解读（936 必乱码，65001 碰巧正确）。
+- BOM 是唯一全环境（5.1 任意 ACP、7.x）正确编码，7.x 对 BOM 无害。
+- 本机无 BOM 可跑 ≠ 目标机可跑。
 
 ### GUI（WinForms）与 ps2exe
 
@@ -119,7 +132,9 @@ Get-Module -ListAvailable -Name ActiveDirectory, Az.Accounts, PSScriptAnalyzer
 - 托盘驻留消息循环用 `[System.Windows.Forms.Application]::Run($form)`，禁 `ShowDialog()`：`Hide()` 会终止模态循环、进程直接退出，"关闭到托盘"无法成立。
 - Win11 托盘右键菜单用原生 Win32：`CreatePopupMenu` + `AppendMenu` + `TrackPopupMenuEx(TPM_RETURNCMD)`，前后配 `SetForegroundWindow` 与 `WM_NULL`（KB135788）；`ContextMenuStrip` 是 Vista 风格自绘，DWM 圆角只补外形，内部渲染无法统一。
 - WinForms 事件 handler 异常默认被吞（现象只剩"行为不对"）：调试期给可疑 handler 包 `try/catch` 落日志文件。
-- ps2exe（1.0.x）无论调用方 shell，内部 nested 到 Windows PowerShell 5.1 编译，产物面向 .NET Framework 4.x：源码须 5.1 兼容、目标机零依赖；含中文输入脚本用 UTF-8 + BOM（ps2exe 要求 UTF-8/UTF-16）。
+- ps2exe（1.0.x）无论调用方 shell，内部 nested 到 Windows PowerShell 5.1 编译，产物面向 .NET Framework 4.x。
+- 源码须 5.1 兼容、目标机零依赖。
+- 含中文输入脚本用 UTF-8 + BOM（ps2exe 要求 UTF-8/UTF-16）。
 - ps2exe 报 "compilation errors"：先查产物 exe 是否被驻留进程锁定（托盘 Hide 后进程存活）；杀进程再编译，重编译驻留程序前先退旧实例。
 - P/Invoke `[UIntPtr]` 参数显式构造 `[UIntPtr]::new(1)`：5.1 对 `[UIntPtr]1` 字面量转换不可靠，失败还会被 handler 吞。
 - 图标两处资源：文件图标 = 编译参数 `-iconFile`；窗口/任务栏图标 = 脚本内 `$form.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exePath)`（exe 路径取 `[Diagnostics.Process]::GetCurrentProcess().MainModule.FileName`）。
