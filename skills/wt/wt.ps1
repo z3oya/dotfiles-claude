@@ -1,3 +1,18 @@
+#Requires -Version 7.0
+
+<#
+.SYNOPSIS
+    Git worktree and Windows Terminal tab manager (backend for the wt skill).
+.DESCRIPTION
+    Dispatches list, doctor, open, new and rm subcommands and emits exactly one
+    JSON document on stdout for the model parser. See SKILL.md for the protocol.
+.EXAMPLE
+    pwsh -NoProfile -File wt.ps1 list
+.EXAMPLE
+    pwsh -NoProfile -File wt.ps1 new -Branch feat/x -Template '..\{repo}-{slug}'
+#>
+
+[CmdletBinding()]
 param(
     [Parameter(Position = 0)]
     [string]$Cmd = 'list',
@@ -28,7 +43,7 @@ function Out-Json {
     ConvertTo-Json -InputObject $Payload -Depth 8
 }
 
-function Fail {
+function Write-Failure {
     param([string]$Operation, [string]$Message, $Detail = $null)
     $payload = [ordered]@{ ok = $false; cmd = $Operation; error = $Message }
     if ($Detail) {
@@ -43,7 +58,7 @@ function Convert-WtPath {
     ($Value -replace '/', '\').TrimEnd('\')
 }
 
-function Eq-Path {
+function Test-WtPathEqual {
     param([string]$Left, [string]$Right)
     (Convert-WtPath $Left).ToLowerInvariant() -eq (Convert-WtPath $Right).ToLowerInvariant()
 }
@@ -63,10 +78,10 @@ function Invoke-Git {
             & git @GitArgs 2>$errFile
         }
         $exitCode = $LASTEXITCODE
-        $stderr = Get-Content $errFile -Raw
+        $stderr = Get-Content -LiteralPath $errFile -Raw
         [pscustomobject]@{ exitCode = $exitCode; stdout = $stdout; stderr = $stderr }
     } finally {
-        Remove-Item $errFile -Force
+        Remove-Item -LiteralPath $errFile -Force
     }
 }
 
@@ -86,11 +101,11 @@ function Get-RepoContext {
     }
 }
 
-function Get-Worktrees {
+function Get-Worktree {
     param($Context, [string]$Operation = 'list')
     $listing = Invoke-Git -GitArgs @('worktree', 'list', '--porcelain') -Operation $Operation
     if ($listing.exitCode -ne 0) {
-        Fail $Operation 'git worktree list failed' @{ gitStderr = if ($listing.stderr) { $listing.stderr.Trim() } else { $null } }
+        Write-Failure $Operation 'git worktree list failed' @{ gitStderr = if ($listing.stderr) { $listing.stderr.Trim() } else { $null } }
     }
     $parsed = [System.Collections.Generic.List[object]]::new()
     $current = $null
@@ -131,12 +146,12 @@ function Get-Worktrees {
             branch    = $entry.branch
             path      = $entry.path
             dirty     = $dirty
-            isCurrent = (Eq-Path $entry.path $Context.currentRoot)
+            isCurrent = (Test-WtPathEqual $entry.path $Context.currentRoot)
             isMain    = $entry.isMain
             bare      = $entry.bare
         }
     }
-    @($items | Sort-Object -Property name)
+    ,@($items | Sort-Object -Property name)  # comma operator: survive function-output unroll
 }
 
 function Get-PathTemplate {
@@ -164,7 +179,7 @@ function Resolve-NewTemplate {
         $parents = @($linked | ForEach-Object { Split-Path -Parent $_.path } | Select-Object -Unique)
         $mainParent = Split-Path -Parent $Context.mainRoot
         if ($parents.Count -eq 1) {
-            if (Eq-Path $parents[0] $mainParent) {
+            if (Test-WtPathEqual $parents[0] $mainParent) {
                 return @{ value = '..\{repo}-{slug}'; source = 'inferred'; state = 'inferred' }
             }
             return @{ value = "$($parents[0])\{slug}"; source = 'inferred'; state = 'inferred' }
@@ -195,7 +210,7 @@ function Read-WtSettingsCandidates {
             continue
         }
         try {
-            $json = Get-Content $settingsPath -Raw -Encoding utf8 | ConvertFrom-Json
+            $json = Get-Content -LiteralPath $settingsPath -Raw -Encoding utf8 | ConvertFrom-Json
         } catch {
             $json = $null
         }
@@ -215,7 +230,7 @@ function Get-WtProfileList {
     return @()
 }
 
-function Normalize-Guid {
+function Convert-ToNormalizedGuid {
     param([string]$Value)
     $Value.Trim('{', '}').ToLowerInvariant()
 }
@@ -235,7 +250,7 @@ function Get-PwshProfileResolution {
         $list = Get-WtProfileList $candidate.json
         $defaultGuid = $candidate.json.defaultProfile
         if ($defaultGuid) {
-            $match = $list | Where-Object { (Normalize-Guid "$($_.guid)") -eq (Normalize-Guid "$defaultGuid") } | Select-Object -First 1
+            $match = $list | Where-Object { (Convert-ToNormalizedGuid "$($_.guid)") -eq (Convert-ToNormalizedGuid "$defaultGuid") } | Select-Object -First 1
             if ($match -and (Test-PwshProfile $match)) {
                 $raw = if ([string]$match.name) { [string]$match.name } else { [string]$match.guid }
                 return [pscustomobject]@{ name = (Remove-WtSeparators -Value $raw); source = 'defaultProfile' }
@@ -273,7 +288,7 @@ function Resolve-Color {
         if ($Requested -eq 'off') { return $null }
         if ($Requested -eq 'auto') { return (Get-AutoColor -BranchName $BranchName) }
         if ($Requested -notmatch '^#[0-9A-Fa-f]{6}$') {
-            Fail 'open' "invalid color '$Requested': expected #RRGGBB, auto, or off"
+            Write-Failure 'open' "invalid color '$Requested': expected #RRGGBB, auto, or off"
         }
         return $Requested
     }
@@ -283,7 +298,7 @@ function Resolve-Color {
 function Invoke-OpenWorktree {
     param([string]$TargetPath, [string]$TitleOverride, [string]$ColorOverride, [string]$ProfileOverride, [switch]$LaunchClaude, [switch]$WhatIfOnly)
     if (-not (Test-Path -LiteralPath $TargetPath)) {
-        Fail 'open' "path not found: $TargetPath"
+        Write-Failure 'open' "path not found: $TargetPath"
     }
     $branchName = & git -C $TargetPath branch --show-current 2>$null
     if ($LASTEXITCODE -ne 0) { $branchName = $null }
@@ -299,7 +314,7 @@ function Invoke-OpenWorktree {
     if ($color) { $wtArgs.AddRange([string[]]@('--tabColor', $color)) }
     $pwshCommand = Get-Command pwsh -ErrorAction SilentlyContinue
     if (-not $pwshCommand) {
-        Fail 'open' 'pwsh executable not found on PATH (PowerShell 7 required)'
+        Write-Failure 'open' 'pwsh executable not found on PATH (PowerShell 7 required)'
     }
     $commandline = $null
     if ($LaunchClaude) {
@@ -324,7 +339,7 @@ function Invoke-OpenWorktree {
         return @{ plan = $plan; dryRun = $true }
     }
     if (-not (Get-Command wt -ErrorAction SilentlyContinue)) {
-        Fail 'open' 'wt executable not found on PATH (Windows Terminal required)'
+        Write-Failure 'open' 'wt executable not found on PATH (Windows Terminal required)'
     }
     $argArray = $wtArgs.ToArray()
     & wt @argArray
@@ -332,19 +347,19 @@ function Invoke-OpenWorktree {
 }
 
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    Fail $Cmd 'git executable not found on PATH'
+    Write-Failure $Cmd 'git executable not found on PATH'
 }
 if ($Cmd -eq 'ls') { $Cmd = 'list' }
 
 try { switch ($Cmd) {
     'list' {
         $ctx = Get-RepoContext
-        if (-not $ctx) { Fail 'list' 'not inside a supported git repository (bare repos and submodules are not supported)' }
+        if (-not $ctx) { Write-Failure 'list' 'not inside a supported git repository (bare repos and submodules are not supported)' }
         Out-Json ([pscustomobject]@{
             ok           = $true
             cmd          = 'list'
             repo         = $ctx
-            worktrees    = (Get-Worktrees -Context $ctx -Operation 'list')
+            worktrees    = (Get-Worktree -Context $ctx -Operation 'list')
             pathTemplate = (Get-PathTemplate)
         })
     }
@@ -370,7 +385,7 @@ try { switch ($Cmd) {
         }
         $pwshCommand = Get-Command pwsh -ErrorAction SilentlyContinue
         $ctx = Get-RepoContext
-        $template = if ($ctx) { Get-PathTemplate } else { $null }
+        $templateInfo = if ($ctx) { Get-PathTemplate } else { $null }
         Out-Json ([pscustomobject]@{
             ok                = $true
             cmd               = 'doctor'
@@ -387,12 +402,12 @@ try { switch ($Cmd) {
             }
             profileResolution = (Get-PwshProfileResolution -ExplicitProfile $ProfileName)
             repo              = $ctx
-            pathTemplate      = $template
+            pathTemplate      = $templateInfo
         })
     }
     'open' {
         if (-not $Path) {
-            Fail 'open' 'path required: the model resolves fuzzy match to an exact worktree path first'
+            Write-Failure 'open' 'path required: the model resolves fuzzy match to an exact worktree path first'
         }
         $result = Invoke-OpenWorktree -TargetPath $Path -TitleOverride $Title -ColorOverride $Color -ProfileOverride $ProfileName -LaunchClaude:$Claude -WhatIfOnly:$DryRun
         $payload = [ordered]@{ ok = $true; cmd = 'open' }
@@ -406,11 +421,11 @@ try { switch ($Cmd) {
         Out-Json $payload
     }
     'new' {
-        if (-not $Branch) { Fail 'new' 'branch required' }
-        if ($Branch.StartsWith('-')) { Fail 'new' "invalid branch name: must not start with '-'" }
+        if (-not $Branch) { Write-Failure 'new' 'branch required' }
+        if ($Branch.StartsWith('-')) { Write-Failure 'new' "invalid branch name: must not start with '-'" }
         $ctx = Get-RepoContext
-        if (-not $ctx) { Fail 'new' 'not inside a supported git repository (bare repos and submodules are not supported)' }
-        $all = Get-Worktrees -Context $ctx -Operation 'new'
+        if (-not $ctx) { Write-Failure 'new' 'not inside a supported git repository (bare repos and submodules are not supported)' }
+        $all = Get-Worktree -Context $ctx -Operation 'new'
         $linked = @($all | Where-Object { -not $_.isMain })
 
         if ($Path) {
@@ -423,7 +438,7 @@ try { switch ($Cmd) {
                 $resolved = Resolve-NewTemplate -Context $ctx -LinkedWorktrees $linked
                 if ($resolved.state -in @('firstRun', 'mixedParents')) {
                     $examplePath = Expand-TemplatePath -Template $resolved.value -Context $ctx -Slug (Resolve-Slug -BranchName $Branch)
-                    Fail 'new' "worktree location requires user decision ($($resolved.state))" @{
+                    Write-Failure 'new' "worktree location requires user decision ($($resolved.state))" @{
                         state               = $resolved.state
                         recommendedTemplate = $resolved.value
                         examplePath         = $examplePath
@@ -436,7 +451,7 @@ try { switch ($Cmd) {
         }
 
         if (Test-Path -LiteralPath $target) {
-            Fail 'new' "target path already exists: $target" @{ hint = 'use open for an existing worktree'; worktrees = $all }
+            Write-Failure 'new' "target path already exists: $target" @{ hint = 'use open for an existing worktree'; worktrees = $all }
         }
 
         $addArgs = @('worktree', 'add', '-b', $Branch, $target)
@@ -461,7 +476,7 @@ try { switch ($Cmd) {
         }
         $add = Invoke-Git -GitArgs $addArgs -Operation 'new'
         if ($add.exitCode -ne 0) {
-            Fail 'new' 'git worktree add failed' @{
+            Write-Failure 'new' 'git worktree add failed' @{
                 gitStderr   = if ($add.stderr) { $add.stderr.Trim() } else { $null }
                 gitCommand  = $gitCommand
                 gitExitCode = $add.exitCode
@@ -489,16 +504,16 @@ try { switch ($Cmd) {
         })
     }
     'rm' {
-        if (-not $Path) { Fail 'rm' 'path required: the model resolves fuzzy match to an exact worktree path first' }
+        if (-not $Path) { Write-Failure 'rm' 'path required: the model resolves fuzzy match to an exact worktree path first' }
         $ctx = Get-RepoContext
-        if (-not $ctx) { Fail 'rm' 'not inside a supported git repository (bare repos and submodules are not supported)' }
-        $all = Get-Worktrees -Context $ctx -Operation 'rm'
-        $match = $all | Where-Object { Eq-Path $_.path $Path } | Select-Object -First 1
+        if (-not $ctx) { Write-Failure 'rm' 'not inside a supported git repository (bare repos and submodules are not supported)' }
+        $all = Get-Worktree -Context $ctx -Operation 'rm'
+        $match = $all | Where-Object { Test-WtPathEqual $_.path $Path } | Select-Object -First 1
         if (-not $match) {
-            Fail 'rm' "path is not a worktree of this repository: $Path" @{ worktrees = $all }
+            Write-Failure 'rm' "path is not a worktree of this repository: $Path" @{ worktrees = $all }
         }
         if ($match.isMain) {
-            Fail 'rm' 'the main working tree cannot be removed; remove a linked worktree instead'
+            Write-Failure 'rm' 'the main working tree cannot be removed; remove a linked worktree instead'
         }
         $dirtyFiles = @()
         if (-not $match.bare) {
@@ -506,7 +521,7 @@ try { switch ($Cmd) {
             if ($status.exitCode -eq 0 -and $status.stdout) { $dirtyFiles = @($status.stdout) }
         }
         if ($dirtyFiles.Count -gt 0 -and -not $Force) {
-            Fail 'rm' "worktree is dirty with $($dirtyFiles.Count) changes; pass Force to discard" @{ dirtyFiles = $dirtyFiles }
+            Write-Failure 'rm' "worktree is dirty with $($dirtyFiles.Count) changes; pass Force to discard" @{ dirtyFiles = $dirtyFiles }
         }
         $removeArgs = @('worktree', 'remove', $match.path)
         if ($Force) { $removeArgs += '--force' }
@@ -523,7 +538,7 @@ try { switch ($Cmd) {
         }
         $remove = Invoke-Git -GitArgs $removeArgs -Operation 'rm'
         if ($remove.exitCode -ne 0) {
-            Fail 'rm' 'git worktree remove failed' @{
+            Write-Failure 'rm' 'git worktree remove failed' @{
                 gitStderr   = if ($remove.stderr) { $remove.stderr.Trim() } else { $null }
                 gitExitCode = $remove.exitCode
                 hint        = 'a shell parked inside the worktree locks its directory on Windows; close the tab and retry'
@@ -542,8 +557,9 @@ try { switch ($Cmd) {
         })
     }
     default {
-        Fail $Cmd "unknown command '$Cmd': expected list, doctor, open, new, rm"
+        Write-Failure $Cmd "unknown command '$Cmd': expected list, doctor, open, new, rm"
     }
 } } catch {
-    Fail $Cmd ("unhandled error: " + $_.Exception.Message) @{ exceptionType = $_.Exception.GetType().Name }
+    $err = $_
+    Write-Failure $Cmd ("unhandled error: " + $err.Exception.Message) @{ exceptionType = $err.Exception.GetType().Name }
 }
