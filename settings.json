@@ -548,34 +548,8 @@
     "baseRef": "head"
   },
   "defaultShell": "powershell",
-  "enabledPlugins": {
-    "code-review@claude-plugins-official": true,
-    "feature-dev@claude-plugins-official": true,
-    "rust-analyzer-lsp@claude-plugins-official": true,
-    "shuorenhua@shuorenhua": true,
-    "guard-hud@guard-hud": false,
-    "zai-quota@zai-quota": true
-  },
-  "extraKnownMarketplaces": {
-    "shuorenhua": {
-      "source": {
-        "source": "github",
-        "repo": "MrGeDiao/shuorenhua"
-      }
-    },
-    "guard-hud": {
-      "source": {
-        "source": "directory",
-        "path": "~/.claude/mods/guard-hud"
-      }
-    },
-    "zai-quota": {
-      "source": {
-        "source": "directory",
-        "path": "~/.claude/mods/zai-quota"
-      }
-    }
-  },
+  "enabledPlugins": {},
+  "extraKnownMarketplaces": {},
   "language": "chinese",
   "subagentPromptCacheTtl": "5m",
   "modelSettings": {
