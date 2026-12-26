@@ -69,7 +69,7 @@ function Remove-WtSeparators {
 }
 
 function Invoke-Git {
-    param([string]$WorkDir, [string[]]$GitArgs, [string]$Operation = 'list')
+    param([string]$WorkDir, [string[]]$GitArgs)
     $errFile = [IO.Path]::GetTempFileName()
     try {
         $stdout = if ($WorkDir) {
@@ -103,7 +103,7 @@ function Get-RepoContext {
 
 function Get-Worktree {
     param($Context, [string]$Operation = 'list')
-    $listing = Invoke-Git -GitArgs @('worktree', 'list', '--porcelain') -Operation $Operation
+    $listing = Invoke-Git -GitArgs @('worktree', 'list', '--porcelain')
     if ($listing.exitCode -ne 0) {
         Write-Failure $Operation 'git worktree list failed' @{ gitStderr = if ($listing.stderr) { $listing.stderr.Trim() } else { $null } }
     }
@@ -136,7 +136,7 @@ function Get-Worktree {
     $items = foreach ($entry in $parsed) {
         $dirty = $null
         if (-not $entry.bare) {
-            $status = Invoke-Git -WorkDir $entry.path -GitArgs @('status', '--porcelain') -Operation $Operation
+            $status = Invoke-Git -WorkDir $entry.path -GitArgs @('status', '--porcelain')
             if ($status.exitCode -eq 0) {
                 $dirty = if ($status.stdout) { @($status.stdout).Count } else { 0 }
             }
@@ -155,7 +155,7 @@ function Get-Worktree {
 }
 
 function Get-PathTemplate {
-    $result = Invoke-Git -GitArgs @('config', '--show-scope', '--get', 'wt.pathTemplate') -Operation 'new'
+    $result = Invoke-Git -GitArgs @('config', '--show-scope', '--get', 'wt.pathTemplate')
     if ($result.exitCode -ne 0 -or -not $result.stdout) { return $null }
     $line = @($result.stdout) | Select-Object -First 1
     $parts = $line -split '\s+', 2
@@ -176,7 +176,7 @@ function Resolve-NewTemplate {
     }
     $linked = @($LinkedWorktrees)
     if ($linked.Count -gt 0) {
-        $parents = @($linked | ForEach-Object { Split-Path -Parent $_.path } | Select-Object -Unique)
+        $parents = @($linked | ForEach-Object { Split-Path -Parent $_.path } | Sort-Object -Unique)
         $mainParent = Split-Path -Parent $Context.mainRoot
         if ($parents.Count -eq 1) {
             if (Test-WtPathEqual $parents[0] $mainParent) {
@@ -224,9 +224,6 @@ function Get-WtProfileList {
     $raw = $SettingsJson.profiles
     if ($raw -is [array]) { return @($raw) }
     if ($raw -and $raw.PSObject.Properties['list']) { return @($raw.list) }
-    if ($raw -is [System.Management.Automation.PSCustomObject]) {
-        return @($raw.PSObject.Properties | ForEach-Object { $_.Value })
-    }
     return @()
 }
 
@@ -312,15 +309,18 @@ function Invoke-OpenWorktree {
     if ($resolvedProfile) { $wtArgs.AddRange([string[]]@('-p', $resolvedProfile.name)) }
     $wtArgs.AddRange([string[]]@('--title', $title))
     if ($color) { $wtArgs.AddRange([string[]]@('--tabColor', $color)) }
-    $pwshCommand = Get-Command pwsh -ErrorAction SilentlyContinue
-    if (-not $pwshCommand) {
-        Write-Failure 'open' 'pwsh executable not found on PATH (PowerShell 7 required)'
-    }
     $commandline = $null
+    $pwshCommand = $null
+    if ($LaunchClaude -or -not $resolvedProfile) {
+        $pwshCommand = Get-Command pwsh -ErrorAction SilentlyContinue
+        if (-not $pwshCommand) {
+            Write-Failure 'open' 'pwsh executable not found on PATH (PowerShell 7 required)'
+        }
+    }
     if ($LaunchClaude) {
         $commandline = "$($pwshCommand.Source) -NoExit -NoLogo -Command claude"
         $wtArgs.AddRange([string[]]@($pwshCommand.Source, '-NoExit', '-NoLogo', '-Command', 'claude'))
-    } elseif (-not $resolvedProfile) {
+    } elseif ($pwshCommand) {
         $commandline = "$($pwshCommand.Source) -NoExit -NoLogo"
         $wtArgs.AddRange([string[]]@($pwshCommand.Source, '-NoExit', '-NoLogo'))
     }
@@ -425,7 +425,7 @@ try { switch ($Cmd) {
         if ($Branch.StartsWith('-')) { Write-Failure 'new' "invalid branch name: must not start with '-'" }
         $ctx = Get-RepoContext
         if (-not $ctx) { Write-Failure 'new' 'not inside a supported git repository (bare repos and submodules are not supported)' }
-        $all = Get-Worktree -Context $ctx -Operation 'new'
+        $all = Get-Worktree -Context $ctx
         $linked = @($all | Where-Object { -not $_.isMain })
 
         if ($Path) {
@@ -471,10 +471,8 @@ try { switch ($Cmd) {
         }
 
         $parent = Split-Path -Parent $target
-        if (-not (Test-Path -LiteralPath $parent)) {
-            New-Item -ItemType Directory -Path $parent -Force | Out-Null
-        }
-        $add = Invoke-Git -GitArgs $addArgs -Operation 'new'
+        [IO.Directory]::CreateDirectory($parent) | Out-Null
+        $add = Invoke-Git -GitArgs $addArgs
         if ($add.exitCode -ne 0) {
             Write-Failure 'new' 'git worktree add failed' @{
                 gitStderr   = if ($add.stderr) { $add.stderr.Trim() } else { $null }
@@ -487,7 +485,7 @@ try { switch ($Cmd) {
         $configWriteError = $null
         if ($resolved) {
             $configPath = Join-Path $ctx.commonDir 'config'
-            $configWrite = Invoke-Git -GitArgs @('config', '--file', $configPath, 'wt.pathTemplate', $resolved.value) -Operation 'new'
+            $configWrite = Invoke-Git -GitArgs @('config', '--file', $configPath, 'wt.pathTemplate', $resolved.value)
             $templateWritten = ($configWrite.exitCode -eq 0)
             $configWriteError = if ($configWrite.exitCode -ne 0 -and $configWrite.stderr) { $configWrite.stderr.Trim() } else { $null }
         }
@@ -507,7 +505,7 @@ try { switch ($Cmd) {
         if (-not $Path) { Write-Failure 'rm' 'path required: the model resolves fuzzy match to an exact worktree path first' }
         $ctx = Get-RepoContext
         if (-not $ctx) { Write-Failure 'rm' 'not inside a supported git repository (bare repos and submodules are not supported)' }
-        $all = Get-Worktree -Context $ctx -Operation 'rm'
+        $all = Get-Worktree -Context $ctx
         $match = $all | Where-Object { Test-WtPathEqual $_.path $Path } | Select-Object -First 1
         if (-not $match) {
             Write-Failure 'rm' "path is not a worktree of this repository: $Path" @{ worktrees = $all }
@@ -517,7 +515,7 @@ try { switch ($Cmd) {
         }
         $dirtyFiles = @()
         if (-not $match.bare) {
-            $status = Invoke-Git -WorkDir $match.path -GitArgs @('status', '--porcelain') -Operation 'rm'
+            $status = Invoke-Git -WorkDir $match.path -GitArgs @('status', '--porcelain')
             if ($status.exitCode -eq 0 -and $status.stdout) { $dirtyFiles = @($status.stdout) }
         }
         if ($dirtyFiles.Count -gt 0 -and -not $Force) {
@@ -536,7 +534,7 @@ try { switch ($Cmd) {
             Out-Json ([pscustomobject]@{ ok = $true; cmd = 'rm'; dryRun = $true; plan = $plan })
             return
         }
-        $remove = Invoke-Git -GitArgs $removeArgs -Operation 'rm'
+        $remove = Invoke-Git -GitArgs $removeArgs
         if ($remove.exitCode -ne 0) {
             Write-Failure 'rm' 'git worktree remove failed' @{
                 gitStderr   = if ($remove.stderr) { $remove.stderr.Trim() } else { $null }
@@ -544,7 +542,7 @@ try { switch ($Cmd) {
                 hint        = 'a shell parked inside the worktree locks its directory on Windows; close the tab and retry'
             }
         }
-        $prune = Invoke-Git -GitArgs @('worktree', 'prune') -Operation 'rm'
+        $prune = Invoke-Git -GitArgs @('worktree', 'prune')
         $pruneOk = ($prune.exitCode -eq 0)
         Out-Json ([pscustomobject]@{
             ok           = $true
@@ -557,7 +555,7 @@ try { switch ($Cmd) {
         })
     }
     default {
-        Write-Failure $Cmd "unknown command '$Cmd': expected list, doctor, open, new, rm"
+        Write-Failure $Cmd "unknown command '$Cmd': expected list (ls), doctor, open, new, rm"
     }
 } } catch {
     $err = $_
