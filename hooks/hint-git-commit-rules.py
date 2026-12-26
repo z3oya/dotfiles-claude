@@ -18,8 +18,8 @@ if os.environ.get("USER_HOOKS_HINT_GIT_COMMIT_RULES", "").strip().lower() in {"0
 MESSAGE = (
     "Blocked once per session so the rules land before any commit is accepted. "
     "Follow COMMIT_RULES for commit messages: `<type>[(<scope>)][!]: <subject>` — "
-    "imperative subject ≤50 display columns, no trailing punctuation, blank line "
-    "between sections. Full spec: ~/.claude/hooks/COMMIT_RULES.zh.md / .en.md. "
+    "imperative subject, no trailing punctuation, blank line "
+    "between sections. Full spec: ~/.claude/hooks/COMMIT_RULES.zh.md. "
     "Re-check the message, then re-issue the command (retry passes silently)."
 )
 
