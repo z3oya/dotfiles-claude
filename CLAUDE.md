@@ -1,6 +1,6 @@
 # Agent Behavior Rules
 
-## Environment
+## Align with user environment and preferences
 
 Modern CLI tools available:
 
@@ -80,7 +80,7 @@ While the process of trial, error, and logical deduction is worth documenting, i
 
 ---
 
-## Align with user rules and preferences
+## Align with user rules and preferences (IMPORTANT)
 
 @ALIGNMENT.md
 @ALIGNMENT.git.md
