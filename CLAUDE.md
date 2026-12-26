@@ -82,7 +82,5 @@ While the process of trial, error, and logical deduction is worth documenting, i
 
 ## Align with user rules and preferences (IMPORTANT)
 
-> Read only what you need; reading too much is of no benefit.
-
 @ALIGNMENT.md (MUST READ)
 @ALIGNMENT.git.md
