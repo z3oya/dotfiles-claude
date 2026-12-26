@@ -1,6 +1,6 @@
 ---
 name: alignment
-description: 应当始终留意 ~/.claude/ALIGNMENT.md, 任务相关时读对应文档并对齐。
+description: Always keep ~/.claude/ALIGNMENT.md in mind; when a task touches a topic it covers, read the matching ALIGNMENT.<topic>.md and follow it.
 ---
 
 # ALIGNMENT 对齐
