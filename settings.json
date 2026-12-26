@@ -19,7 +19,6 @@
     "ENABLE_TOOL_SEARCH": "false",
     "IS_DEMO": "1",
     "USER_HOOKS_HINT_GIT_COMMIT_RULES": "1",
-    "USER_HOOKS_HINT_GIT_TAG_CHANGELOG": "1",
     "USER_HOOKS_WEB_TOOL_USE_DEEPSEEK": "1",
     "USER_HOOKS_ASK_GIT_COMMIT": "1"
   },
@@ -327,17 +326,6 @@
           {
             "type": "command",
             "command": "uv run ~/.claude/hooks/ask-git-commit.py",
-            "shell": "bash",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv run ~/.claude/hooks/hint-git-tag-changelog.py",
             "shell": "bash",
             "timeout": 5
           }

@@ -1,8 +1,8 @@
-# CHANGELOG_RULES.zh.md — Keep a Changelog 1.1.0 规范 中文版
+# CHANGELOG 对齐文档
 
-目标：为人写 changelog，不为机器；让每个版本的显著变更可追溯、可链接。
+> 参考自 Keep a Changelog 1.1.0 规范
 
-原文：https://keepachangelog.com/en/1.1.0/
+目标：让每个版本的显著变更可追溯、可链接。
 
 ## 1. 文件与结构
 
@@ -25,7 +25,7 @@
 - 发布节 `## [版本号] - YYYY-MM-DD`，日期用 ISO 8601；最新版本在最前
 - 可选尾注链接节：`[版本]: <compare URL>`，让每个版本可链接到 diff
 
-## 2. 六类分组
+## 2. 分组
 
 | 类型 | 语义 |
 |---|---|
@@ -42,7 +42,7 @@
 ## 3. 版本与 SemVer
 
 - 文件头部声明是否遵循 SemVer
-- 遵循时：破坏性变更 → MAJOR；新功能 → MINOR；缺陷修复 → PATCH（与 `COMMIT_RULES` 的类型-版本对应一致）
+- 遵循时：破坏性变更 -> MAJOR；新功能 -> MINOR；缺陷修复 -> PATCH（与 `COMMIT_RULES` 的类型-版本对应一致）
 
 ## 4. yanked 版本
 
@@ -54,7 +54,7 @@
 
 ## 5. 原则与反模式
 
-- changelog 为人而写；记显著变更，不做 git log 转储（需要完整历史时给 `git log` 或发布页链接）
+- changelog 为人而写；记显著变更，不做 git log 转储
 - 每个已发布版本都应有条目
 - 同类变更归组，使版本与章节结构稳定可解析
 - 发布（打 tag）时把 Unreleased 内容转入新版本节并补当天日期
@@ -73,7 +73,7 @@
 - 修复请求竞态导致的乱序响应
 ```
 
-反例：把 `git log --oneline` 原样粘贴为版本条目 / 版本节无日期 / Unreleased 内容未随发版转移。
+反例：把 `git log` 原样粘贴为版本条目 / 版本节无日期 / Unreleased 内容未随发版转移。
 
 ## 7. 打 tag 前自检
 
