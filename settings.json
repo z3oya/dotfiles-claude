@@ -17,10 +17,16 @@
     "DISABLE_AUTOUPDATER": "1",
     "CLAUDE_CODE_USE_POWERSHELL_TOOL": "1",
     "ENABLE_TOOL_SEARCH": "false",
-    "IS_DEMO": "1",
+    "USER_HOOKS_ASK_GIT_COMMIT": "1",
     "USER_HOOKS_HINT_GIT_COMMIT_RULES": "1",
+    "USER_HOOKS_CLI_TOOL_USE_RG": "1",
+    "USER_HOOKS_CLI_TOOL_USE_FD": "1",
+    "USER_HOOKS_CLI_TOOL_USE_JUST": "1",
+    "USER_HOOKS_CLI_TOOL_USE_EZA": "1",
+    "USER_HOOKS_WEB_TOOL_USE_TVLY": "0",
+    "USER_HOOKS_RENAME_SESSION": "1",
     "USER_HOOKS_WEB_TOOL_USE_DEEPSEEK": "1",
-    "USER_HOOKS_ASK_GIT_COMMIT": "1"
+    "IS_DEMO": "1"
   },
   "attribution": {
     "commit": "",
@@ -29,9 +35,6 @@
   },
   "permissions": {
     "allow": [
-      "Edit(*)",
-      "Write(*)",
-      "Bash(*)",
       "Bash(make:*)",
       "Bash(sed:*)",
       "Bash(awk:*)",
@@ -64,6 +67,7 @@
       "PowerShell(git commit:*)"
     ],
     "defaultMode": "auto",
+    "blockWritesOutsideWorkingDirectories": true,
     "additionalDirectories": [
       "~/tmp",
       "~/test"
