@@ -1,7 +1,7 @@
 ---
 name: doc-condense
 description: "Condense a document by a requested amount. Remove redundant explanation first. When prose compression falls short, prune off-center or workaround sections. It preserves the document's core meaning and the reader's understanding. Use for /doc-condense."
-disable-model-invocation: false
+disable-model-invocation: true
 ---
 
 # Doc condense
